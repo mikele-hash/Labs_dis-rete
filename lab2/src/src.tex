@@ -1,0 +1,135 @@
+\section{Описание}
+
+Требуется создать программную библиотеку, реализующую красно-чёрное дерево,
+на основе которой разработать программу-словарь. В словаре каждому ключу
+(регистронезависимой последовательности латинских букв длиной до 256 символов)
+поставлен в соответствие номер от $0$ до $2^{64} - 1$.
+
+Как сказано в \cite{Kormen}: \enquote{красно-чёрное дерево --- это двоичное
+дерево поиска, в котором каждый узел окрашен в красный или чёрный цвет и
+удовлетворяет свойствам, обеспечивающим логарифмическую высоту}. Балансировка
+поддерживается за счёт перекраски узлов и поворотов при вставке и удалении,
+поэтому все операции (поиск, вставка, удаление) выполняются за
+$O(\log n)$.
+
+Дополнительно реализуются бинарная сериализация дерева на диск
+(\texttt{! Save}) и загрузка из файла (\texttt{! Load}) с проверкой
+формата и сигнатуры.
+
+\pagebreak
+
+\section{Исходный код}
+
+Входные данные читаются из \texttt{stdin}. Каждая строка --- одна команда:
+\texttt{+ word 34} (вставка), \texttt{- word} (удаление), \texttt{word}
+(поиск), \texttt{! Save /path} и \texttt{! Load /path} (сериализация).
+Ключ нормализуется к нижнему регистру, чтобы словарь был
+регистронезависимым.
+
+Для хранения записи используется структура \texttt{TNode}: ключ, значение,
+цвет, указатели на родителя и потомков.
+
+\begin{lstlisting}[language=C]
+typedef struct TNode {
+    char* key;
+    ull number;
+    TColor color;
+    struct TNode* parent;
+    struct TNode* left;
+    struct TNode* right;
+} TNode;
+\end{lstlisting}
+
+Вставка выполняется как в обычном двоичном дереве поиска, после чего
+вызывается \texttt{FixInsertion}, восстанавливающая свойства красно-чёрного
+дерева (перекраска при красном дяде, повороты при зигзаге).
+
+\begin{lstlisting}[language=C]
+bool Insert(TNode** root, char* key, ull number);
+void FixInsertion(TNode** root, TNode* node);
+void LeftRotate(TNode** root, TNode* node);
+void RightRotate(TNode** root, TNode* node);
+\end{lstlisting}
+
+Удаление узла с двумя детьми сводится к удалению его преемника (минимума
+правого поддерева): данные преемника копируются в удаляемый узел, после чего
+удаляется сам преемник. Если удалённый узел был чёрным, вызывается
+\texttt{FixDeleting}, обрабатывающая четыре случая через брата.
+
+\begin{lstlisting}[language=C]
+bool Delete(TNode** root, char* key);
+void FixDeleting(TNode** root, TNode* node, TNode* parent, bool isLeft);
+bool Search(TNode* node, char* key, ull* number);
+\end{lstlisting}
+
+Сериализация (\texttt{Save}) пишет в файл сигнатуру формата
+(\texttt{MAGIC\_NUMBER}), число узлов и затем узлы в префиксном порядке:
+длина ключа, ключ с завершающим \texttt{'\textbackslash 0'}, 8-байтовое
+значение.
+
+\begin{lstlisting}[language=C]
+bool Save(TNode* root, const char* path);
+bool WritePreorder(FILE* file, TNode* node);
+uint32_t CountNodes(TNode* root);
+bool LoadTree(TNode** root, const char* path);
+\end{lstlisting}
+
+При загрузке проверяются сигнатура, число узлов, длины ключей и отсутствие
+лишних байт в конце файла. При любой ошибке формата текущий словарь остаётся
+без изменений.
+
+\begin{longtable}{|p{7.5cm}|p{7.5cm}|}
+\hline
+\rowcolor{lightgray}
+\multicolumn{2}{|c|}{rbtree.c}\\
+\hline
+\texttt{bool Insert(TNode** root, char* key, ull number)} & Вставка узла в дерево с последующей балансировкой\\
+\hline
+\texttt{void FixInsertion(TNode** root, TNode* node)} & Восстановление свойств КЧ-дерева после вставки\\
+\hline
+\texttt{void LeftRotate(TNode** root, TNode* node)} & Левый поворот вокруг узла\\
+\hline
+\texttt{void RightRotate(TNode** root, TNode* node)} & Правый поворот вокруг узла\\
+\hline
+\texttt{bool Delete(TNode** root, char* key)} & Удаление узла по ключу\\
+\hline
+\texttt{void FixDeleting(TNode** root, TNode* node, TNode* parent, bool isLeft)} & Восстановление свойств КЧ-дерева после удаления\\
+\hline
+\texttt{bool Search(TNode* node, char* key, ull* number)} & Поиск значения по ключу\\
+\hline
+\texttt{void DestroyTree(TNode** root)} & Рекурсивное освобождение всего дерева\\
+\hline
+\texttt{bool Save(TNode* root, const char* path)} & Сохранение дерева в бинарный файл\\
+\hline
+\texttt{bool LoadTree(TNode** root, const char* path)} & Загрузка дерева из файла с проверкой формата\\
+\hline
+\end{longtable}
+
+\pagebreak
+
+\section{Консоль}
+
+\begin{verbatim}
+$ gcc -O2 -Wall -Wextra rbtree.c -o rbtree
+$ ./rbtree
++ a 1
+OK
++ A 2
+Exist
++ apple 10
+OK
+apple
+OK: 10
+- a
+OK
+a
+NoSuchWord
+! Save /tmp/dict.bin
+OK
+! Load /tmp/dict.bin
+OK
+apple
+OK: 10
+\end{verbatim}
+
+\pagebreak
